@@ -560,4 +560,270 @@ public class Main {
             }
         }
     }
+
+        // Carga inscripciones guardadas al iniciar el programa si el archivo existe
+    static int cargarArchivoInscripciones(String rutaArchivo) throws IOException {
+        File archivo = new File(rutaArchivo);
+        if (!archivo.exists()) {
+            return 0;
+        }
+
+        BufferedReader br = null;
+        int leidos = 0;
+        int folioAnterior = -1;
+        ordenadoPorFolio = true;
+
+        try {
+            br = new BufferedReader(new FileReader(archivo));
+            String linea;
+            while (leidos < MAX_INSCRIPCIONES && (linea = br.readLine()) != null) {
+                linea = linea.trim();
+                if (linea.isEmpty()) {
+                    continue;
+                }
+                String[] partes = linea.split(",");
+                if (partes.length != 11) {
+                    continue; // ignora líneas mal formadas
+                }
+                try {
+                    int folio    = Integer.parseInt(partes[0].trim());
+                    String nom   = partes[1].trim();
+                    int edad     = Integer.parseInt(partes[2].trim());
+                    int curso    = Integer.parseInt(partes[3].trim());
+                    int horario  = Integer.parseInt(partes[4].trim());
+                    int sede     = Integer.parseInt(partes[5].trim());
+                    boolean nvo  = Boolean.parseBoolean(partes[6].trim());
+                    boolean rnt  = Boolean.parseBoolean(partes[7].trim());
+                    boolean hrm  = Boolean.parseBoolean(partes[8].trim());
+                    boolean trm  = Boolean.parseBoolean(partes[9].trim());
+                    double tot   = Double.parseDouble(partes[10].trim());
+
+                    // Validar rangos básicos de los índices cargados
+                    if (curso < 0 || curso >= nombreCurso.length
+                            || horario < 0 || horario >= nombreHorario.length
+                            || sede < 0 || sede >= nombreSede.length) {
+                        continue;
+                    }
+
+                    regFolio[leidos]     = folio;
+                    regAlumno[leidos]    = nom;
+                    regEdad[leidos]      = edad;
+                    regCurso[leidos]     = curso;
+                    regHorario[leidos]   = horario;
+                    regSede[leidos]      = sede;
+                    regNuevo[leidos]     = nvo;
+                    regRenta[leidos]     = rnt;
+                    regHermano[leidos]   = hrm;
+                    regTrimestre[leidos] = trm;
+                    regTotal[leidos]     = tot;
+
+                    if (folio < folioAnterior) {
+                        ordenadoPorFolio = false;
+                    }
+                    folioAnterior = folio;
+
+                    if (folio >= siguienteFolio) {
+                        siguienteFolio = folio + 1;
+                    }
+                    leidos++;
+                } catch (NumberFormatException e) {
+                    // Si una línea tiene datos numéricos inválidos, se omite de forma segura
+                }
+            }
+        } finally {
+            if (br != null) {
+                br.close();
+            }
+        }
+        return leidos;
+    }
+
+    // Exporta el reporte general de inscripciones a un archivo de texto
+    static void exportarReporteArchivo(String rutaArchivo) throws IOException {
+        PrintWriter pw = null;
+        try {
+            pw = new PrintWriter(new FileWriter(rutaArchivo));
+            pw.println("==========================================================");
+            pw.println("       REPORTE GENERAL - ACADEMIA CASA DEL ACORDE         ");
+            pw.println("==========================================================");
+            pw.println("Total de inscripciones registradas: " + totalInscripciones);
+            pw.println();
+            pw.println("Inscripciones por sede:");
+            for (int s = 0; s < nombreSede.length; s++) {
+                pw.println("  - " + nombreSede[s] + ": " + contarPorSede(s, 0) + " inscripcion(es)");
+            }
+            double totalRecaudado = sumarTotales(0);
+            pw.println();
+            pw.printf("Total recaudado: $%.2f%n", totalRecaudado);
+            if (totalInscripciones > 0) {
+                double promedio = totalRecaudado / totalInscripciones;
+                int idxMax = obtenerIndiceMayorTotal();
+                int idxMin = obtenerIndiceMenorTotal();
+                pw.printf("Promedio por inscripcion: $%.2f%n", promedio);
+                pw.printf("Mayor monto: $%.2f (Folio %d - %s)%n",
+                        regTotal[idxMax], regFolio[idxMax], regAlumno[idxMax]);
+                pw.printf("Menor monto: $%.2f (Folio %d - %s)%n",
+                        regTotal[idxMin], regFolio[idxMin], regAlumno[idxMin]);
+                pw.println();
+                pw.println("Detalle de inscripciones:");
+                pw.println("----------------------------------------------------------");
+                for (int i = 0; i < totalInscripciones; i++) {
+                    pw.printf("Folio %d | %-22s | %-28s | %-13s | $%.2f%n",
+                            regFolio[i],
+                            regAlumno[i],
+                            nombreCurso[regCurso[i]],
+                            nombreSede[regSede[i]],
+                            regTotal[i]);
+                }
+            }
+            pw.println("==========================================================");
+        } finally {
+            if (pw != null) {
+                pw.close();
+            }
+        }
+    }
+
+    // =========================================================================
+    // 8. SUBPROCESOS DE PANTALLA (Menú, Catálogo, Comprobante)
+    // =========================================================================
+
+    static void mostrarMenu() {
+        System.out.println("\n====================================================");
+        System.out.println("        ACADEMIA DE MUSICA - CASA DEL ACORDE        ");
+        System.out.println("====================================================");
+        System.out.println("1. Consultar catalogo completo por familia");
+        System.out.println("2. Ver horarios y sedes disponibles");
+        System.out.println("3. Cotizar y registrar inscripcion completa");
+        System.out.println("4. Comparar presupuestos por horario y sede");
+        System.out.println("5. Buscar inscripcion (por nombre o folio)");
+        System.out.println("6. Listar y ordenar inscripciones registradas");
+        System.out.println("7. Reporte general de inscripciones y exportar");
+        System.out.println("8. Salir");
+        System.out.println("====================================================");
+    }
+
+    static void mostrarFamilia(int fam) {
+        System.out.println("\n--- " + nombreFamilia[fam] + " ---");
+        for (int c = familiaInicio[fam]; c <= familiaFin[fam]; c++) {
+            System.out.printf("  %2d. %-38s $%,8.2f /mes%n",
+                    (c + 1), nombreCurso[c], precioCurso[c]);
+        }
+    }
+
+    static void mostrarHorarios() {
+        System.out.println("\n--- Horarios Disponibles ---");
+        for (int h = 0; h < nombreHorario.length; h++) {
+            String nota;
+            if (ajusteHorario[h] < 0) {
+                nota = String.format("(descuento de $%.2f)", -ajusteHorario[h]);
+            } else if (ajusteHorario[h] > 0) {
+                nota = String.format("(recargo de $%.2f por alta demanda)", ajusteHorario[h]);
+            } else {
+                nota = "(tarifa normal)";
+            }
+            System.out.printf("  %d. %-40s %s%n", (h + 1), nombreHorario[h], nota);
+        }
+    }
+
+    static void mostrarSedes() {
+        System.out.println("\n--- Sedes de la Academia ---");
+        for (int s = 0; s < nombreSede.length; s++) {
+            String cargoTexto;
+            if (cargoSede[s] == 0.0) {
+                cargoTexto = "Sin cargo adicional ($0.00)";
+            } else {
+                cargoTexto = String.format("Cargo adicional: $%.2f /mes", cargoSede[s]);
+            }
+            System.out.printf("  %d. %-13s - %-32s - %s%n",
+                    (s + 1), nombreSede[s], direccionSede[s], cargoTexto);
+        }
+    }
+
+    // Módulo Reporte: arma el comprobante detallado leyendo el registro guardado en pos
+    static void mostrarComprobante(int pos) {
+        int curso = regCurso[pos];
+        int fam = obtenerFamiliaDeCurso(curso);
+        int h = regHorario[pos];
+        int s = regSede[pos];
+        double base = calcularMensualidadBase(curso, h, s, regRenta[pos]);
+        double pct = calcularPorcentajeDescuento(regHermano[pos], regTrimestre[pos]);
+        double montoDesc = base * pct;
+        double mensF = calcularMensualidadFinal(base, pct);
+
+        System.out.println("\n======================= COMPROBANTE =======================");
+        System.out.println("Academia: Casa del Acorde");
+        System.out.println("Folio:    " + regFolio[pos]);
+        System.out.println("Alumno:   " + regAlumno[pos] + "   (Edad: " + regEdad[pos] + " anios)");
+        System.out.println("Tramite:  " + (regNuevo[pos] ? "Nuevo ingreso" : "Reinscripcion / Alumno regular"));
+        System.out.println("Familia:  " + nombreFamilia[fam]);
+        System.out.println("-----------------------------------------------------------");
+        System.out.printf("%-48s $%8.2f%n", "Curso: " + nombreCurso[curso], precioCurso[curso]);
+        System.out.printf("%-48s $%8.2f%n", "Horario: " + nombreHorario[h], calcularAjusteHorario(h));
+        System.out.printf("%-48s $%8.2f%n", "Sede: " + nombreSede[s], calcularCargoSede(s));
+        if (regRenta[pos]) {
+            System.out.printf("%-48s $%8.2f%n", "Renta de instrumento/equipo:", RENTA_MENSUAL);
+        } else {
+            System.out.printf("%-48s %s%n", "Renta de instrumento/equipo:", "No aplica");
+        }
+        System.out.println("-----------------------------------------------------------");
+        System.out.printf("%-48s $%8.2f%n", "Mensualidad base:", base);
+        if (pct > 0) {
+            String motivo;
+            if (regHermano[pos] && regTrimestre[pos]) {
+                motivo = "Hermano 15% + Trimestre 10%";
+            } else if (regHermano[pos]) {
+                motivo = "Hermano 15%";
+            } else {
+                motivo = "Pago trimestral 10%";
+            }
+            String descLabel = String.format("Descuento (%.0f%% - %s):", pct * 100, motivo);
+            System.out.printf("%-47s -$%8.2f%n", descLabel, montoDesc);
+        } else {
+            System.out.printf("%-47s -$%8.2f%n", "Descuento (0%):", 0.0);
+        }
+        System.out.printf("%-48s $%8.2f%n", "Mensualidad final:", mensF);
+        if (regTrimestre[pos]) {
+            System.out.printf("%-48s $%8.2f%n", "Pago trimestral (3 mensualidades):", mensF * 3);
+        }
+        if (regNuevo[pos]) {
+            System.out.printf("%-48s $%8.2f%n", "Cuota unica de inscripcion:", CUOTA_INSCRIPCION);
+        }
+        System.out.println("===========================================================");
+        System.out.printf("%-48s $%8.2f%n", "TOTAL A PAGAR:", regTotal[pos]);
+        System.out.println("===========================================================");
+    }
+
+    // =========================================================================
+    // 9. OPCIONES DEL MENÚ PRINCIPAL
+    // =========================================================================
+
+    // OPCIÓN 1: Consultar catálogo completo o filtrado por familia
+    static void menuCatalogo() {
+        System.out.println("\n--- Consulta de Catalogo ---");
+        System.out.println("0. Ver catalogo completo (todas las familias)");
+        for (int f = 0; f < nombreFamilia.length; f++) {
+            System.out.println((f + 1) + ". " + nombreFamilia[f]);
+        }
+        int op = leerOpcion("Elija una opcion", 0, nombreFamilia.length);
+        if (op == 0) {
+            for (int f = 0; f < nombreFamilia.length; f++) {
+                mostrarFamilia(f);
+            }
+        } else {
+            mostrarFamilia(op - 1);
+        }
+        System.out.println("\n--- Tarifas Adicionales y Descuentos ---");
+        System.out.printf("Cuota unica de inscripcion (nuevo ingreso): $%.2f%n", CUOTA_INSCRIPCION);
+        System.out.printf("Renta de instrumento/equipo (no aplica en Canto): $%.2f /mes%n", RENTA_MENSUAL);
+        System.out.println("Descuento por hermano inscrito: 15% sobre la mensualidad");
+        System.out.println("Descuento por pago trimestral adelantado: 10% sobre la mensualidad");
+    }
+
+    // OPCIÓN 2: Ver horarios y sedes disponibles
+    static void verHorariosYSedes() {
+        mostrarHorarios();
+        mostrarSedes();
+    }
+
 }
