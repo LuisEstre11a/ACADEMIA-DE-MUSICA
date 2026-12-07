@@ -278,4 +278,286 @@ public class Main {
     static double calcularMensualidadFinal(double base, double pct) {
         return base - (base * pct);
     }
-}                                                           
+
+    // F12: total a pagar (si paga trimestre: 3 mensualidades; la inscripción NO lleva descuento)
+    static double calcularTotal(double mensFinal, boolean trimestre, boolean nuevo) {
+        double total;
+        if (trimestre) {
+            total = mensFinal * 3;
+        } else {
+            total = mensFinal;
+        }
+        if (nuevo) {
+            total = total + CUOTA_INSCRIPCION;
+        }
+        return total;
+    }
+
+    // F13 (RECURSIVA): suma lo recaudado desde el índice i hasta totalInscripciones - 1
+    static double sumarTotales(int i) {
+        if (i >= totalInscripciones) {
+            return 0.0; // caso base
+        }
+        return regTotal[i] + sumarTotales(i + 1); // llamada recursiva
+    }
+
+    // F14 (RECURSIVA): cuenta cuántas inscripciones pertenecen a una sede dada
+    static int contarPorSede(int sede, int i) {
+        if (i >= totalInscripciones) {
+            return 0; // caso base
+        }
+        if (regSede[i] == sede) {
+            return 1 + contarPorSede(sede, i + 1);
+        }
+        return contarPorSede(sede, i + 1);
+    }
+
+    // Obtiene el índice de la familia a la que pertenece un curso
+    static int obtenerFamiliaDeCurso(int curso) {
+        for (int f = 0; f < nombreFamilia.length; f++) {
+            if (curso >= familiaInicio[f] && curso <= familiaFin[f]) {
+                return f;
+            }
+        }
+        return 0;
+    }
+
+    // =========================================================================
+    // 5. FUNCIONES DE BÚSQUEDA Y ORDENAMIENTO (Arreglos Paralelos)
+    // =========================================================================
+
+    // F15 (RECURSIVA): búsqueda secuencial por número de folio (retorna índice o -1)
+    static int buscarPorFolioRecursivo(int folio, int i) {
+        if (i >= totalInscripciones) {
+            return -1; // caso base: no encontrado
+        }
+        if (regFolio[i] == folio) {
+            return i; // caso base: encontrado
+        }
+        return buscarPorFolioRecursivo(folio, i + 1);
+    }
+
+    // Búsqueda binaria por folio (requiere que regFolio esté ordenado ascendentemente)
+    static int busquedaBinariaFolio(int folio) {
+        int ini = 0;
+        int fin = totalInscripciones - 1;
+        while (ini <= fin) {
+            int mid = (ini + fin) / 2;
+            if (regFolio[mid] == folio) {
+                return mid;
+            } else if (regFolio[mid] < folio) {
+                ini = mid + 1;
+            } else {
+                fin = mid - 1;
+            }
+        }
+        return -1;
+    }
+
+    // Busca un folio eligiendo búsqueda binaria si está ordenado por folio, o recursiva si no
+    static int buscarPorFolio(int folio) {
+        if (ordenadoPorFolio) {
+            return busquedaBinariaFolio(folio);
+        }
+        return buscarPorFolioRecursivo(folio, 0);
+    }
+
+    // F16: búsqueda secuencial por nombre a partir del índice "desde" (ignora mayúsculas)
+    static int buscarPorNombre(String nombre, int desde) {
+        int i = desde;
+        while (i < totalInscripciones) {
+            if (regAlumno[i].equalsIgnoreCase(nombre)) {
+                return i;
+            }
+            i++;
+        }
+        return -1;
+    }
+
+    // Intercambia dos registros completos en TODOS los arreglos paralelos
+    static void intercambiarRegistros(int a, int b) {
+        int tmpInt;
+        String tmpStr;
+        boolean tmpBool;
+        double tmpDbl;
+
+        tmpInt = regFolio[a];        regFolio[a] = regFolio[b];        regFolio[b] = tmpInt;
+        tmpStr = regAlumno[a];       regAlumno[a] = regAlumno[b];      regAlumno[b] = tmpStr;
+        tmpInt = regEdad[a];         regEdad[a] = regEdad[b];          regEdad[b] = tmpInt;
+        tmpInt = regCurso[a];        regCurso[a] = regCurso[b];        regCurso[b] = tmpInt;
+        tmpInt = regHorario[a];      regHorario[a] = regHorario[b];    regHorario[b] = tmpInt;
+        tmpInt = regSede[a];         regSede[a] = regSede[b];          regSede[b] = tmpInt;
+        tmpBool = regNuevo[a];       regNuevo[a] = regNuevo[b];        regNuevo[b] = tmpBool;
+        tmpBool = regRenta[a];       regRenta[a] = regRenta[b];        regRenta[b] = tmpBool;
+        tmpBool = regHermano[a];     regHermano[a] = regHermano[b];    regHermano[b] = tmpBool;
+        tmpBool = regTrimestre[a];   regTrimestre[a] = regTrimestre[b]; regTrimestre[b] = tmpBool;
+        tmpDbl = regTotal[a];        regTotal[a] = regTotal[b];        regTotal[b] = tmpDbl;
+    }
+
+    // Ordenamiento Burbuja (menor a mayor por total pagado) sobre todos los arreglos paralelos
+    static void ordenarPorTotalBurbuja() {
+        for (int i = 0; i < totalInscripciones - 1; i++) {
+            for (int j = 0; j < totalInscripciones - 1 - i; j++) {
+                if (regTotal[j] > regTotal[j + 1]) {
+                    intercambiarRegistros(j, j + 1);
+                }
+            }
+        }
+        ordenadoPorFolio = false;
+    }
+
+    // Ordenamiento por Selección (alfabético A-Z por nombre de alumno) en arreglos paralelos
+    static void ordenarPorNombreSeleccion() {
+        for (int i = 0; i < totalInscripciones - 1; i++) {
+            int min = i;
+            for (int j = i + 1; j < totalInscripciones; j++) {
+                if (regAlumno[j].compareToIgnoreCase(regAlumno[min]) < 0) {
+                    min = j;
+                }
+            }
+            if (min != i) {
+                intercambiarRegistros(i, min);
+            }
+        }
+        ordenadoPorFolio = false;
+    }
+
+    // Ordenamiento Burbuja por número de folio ascendente (restaura orden para búsqueda binaria)
+    static void ordenarPorFolioBurbuja() {
+        for (int i = 0; i < totalInscripciones - 1; i++) {
+            for (int j = 0; j < totalInscripciones - 1 - i; j++) {
+                if (regFolio[j] > regFolio[j + 1]) {
+                    intercambiarRegistros(j, j + 1);
+                }
+            }
+        }
+        ordenadoPorFolio = true;
+    }
+
+    // =========================================================================
+    // 6. FUNCIONES DE CAPTURA (Módulos Cliente, Curso y Trámite)
+    // =========================================================================
+
+    // Captura nombre del alumno (Módulo Cliente)
+    static String registrarNombreAlumno() {
+        return leerNombre("Nombre completo del alumno:");
+    }
+
+    // Captura edad del alumno (Módulo Cliente)
+    static int registrarEdadAlumno() {
+        return leerOpcion("Edad del alumno", EDAD_MINIMA, EDAD_MAXIMA);
+    }
+
+    // Captura la familia de instrumento (menú anidado nivel 1)
+    static int capturarFamilia() {
+        System.out.println("\n--- Familias de Instrumentos ---");
+        for (int f = 0; f < nombreFamilia.length; f++) {
+            System.out.println((f + 1) + ". " + nombreFamilia[f]);
+        }
+        return leerOpcion("Elija la familia de instrumento", 1, nombreFamilia.length) - 1;
+    }
+
+    // Captura la especialidad exacta dentro de la familia elegida (menú anidado nivel 2)
+    static int capturarCurso(int fam) {
+        mostrarFamilia(fam);
+        int minUsuario = familiaInicio[fam] + 1;
+        int maxUsuario = familiaFin[fam] + 1;
+        return leerOpcion("Elija la especialidad", minUsuario, maxUsuario) - 1;
+    }
+
+    // Captura el bloque de horario
+    static int capturarHorario() {
+        mostrarHorarios();
+        return leerOpcion("Elija el horario", 1, nombreHorario.length) - 1;
+    }
+
+    // Captura la sucursal / sede
+    static int capturarSede() {
+        mostrarSedes();
+        return leerOpcion("Elija la sede", 1, nombreSede.length) - 1;
+    }
+
+    // Captura si es alumno de nuevo ingreso (cuota única de inscripción)
+    static boolean capturarTramite() {
+        return leerSiNo("Es alumno de nuevo ingreso? (se cobra inscripcion de $"
+                + String.format("%.2f", CUOTA_INSCRIPCION) + ")");
+    }
+
+    // Si la familia es Canto (índice 3) NO se pregunta y la renta es falsa automáticamente
+    static boolean capturarRenta(int curso) {
+        if (calcularCostoRenta(curso) == 0.0) {
+            System.out.println("(En especialidades de Canto no aplica renta de instrumento/equipo.)");
+            return false;
+        }
+        return leerSiNo("Desea rentar instrumento/equipo? (+$"
+                + String.format("%.2f", calcularCostoRenta(curso)) + " /mes)");
+    }
+
+    // Captura si aplica descuento por hermano inscrito (15%)
+    static boolean capturarDescuentoHermano() {
+        return leerSiNo("Tiene un hermano inscrito? (15% de descuento)");
+    }
+
+    // Captura si paga trimestre completo por adelantado (10%)
+    static boolean capturarPagoTrimestral() {
+        return leerSiNo("Pagara el trimestre completo por adelantado? (10% de descuento)");
+    }
+
+    // =========================================================================
+    // 7. ALMACENAMIENTO EN MEMORIA Y PERSISTENCIA EN ARCHIVOS (Unidad III)
+    // =========================================================================
+
+    static boolean hayEspacio() {
+        return totalInscripciones < MAX_INSCRIPCIONES;
+    }
+
+    // Guarda una inscripción en la siguiente posición libre y devuelve su índice
+    static int guardarInscripcionEnMemoria(
+            String nombre, int edad, int curso, int h, int s,
+            boolean nuevo, boolean renta, boolean hermano, boolean trim, double total) {
+
+        int pos = totalInscripciones;
+        regFolio[pos]     = siguienteFolio;
+        regAlumno[pos]    = nombre;
+        regEdad[pos]      = edad;
+        regCurso[pos]     = curso;
+        regHorario[pos]   = h;
+        regSede[pos]      = s;
+        regNuevo[pos]     = nuevo;
+        regRenta[pos]     = renta;
+        regHermano[pos]   = hermano;
+        regTrimestre[pos] = trim;
+        regTotal[pos]     = total;
+
+        siguienteFolio++;
+        totalInscripciones++;
+        return pos;
+    }
+
+    // Sobrescribe el archivo de texto con todas las inscripciones registradas (CSV simple)
+    static void guardarArchivoInscripciones(String rutaArchivo) throws IOException {
+        PrintWriter pw = null;
+        try {
+            pw = new PrintWriter(new FileWriter(rutaArchivo));
+            for (int i = 0; i < totalInscripciones; i++) {
+                pw.println(
+                    regFolio[i] + ","
+                    + regAlumno[i] + ","
+                    + regEdad[i] + ","
+                    + regCurso[i] + ","
+                    + regHorario[i] + ","
+                    + regSede[i] + ","
+                    + regNuevo[i] + ","
+                    + regRenta[i] + ","
+                    + regHermano[i] + ","
+                    + regTrimestre[i] + ","
+                    + String.format(java.util.Locale.US, "%.2f", regTotal[i])
+                );
+            }
+        } finally {
+            if (pw != null) {
+                pw.close();
+            }
+        }
+    }
+}
