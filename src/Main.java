@@ -825,5 +825,304 @@ public class Main {
         mostrarHorarios();
         mostrarSedes();
     }
+// OPCIÓN 3: Proceso principal - Cotizar y registrar inscripción completa
+    static void cotizarInscripcion() {
+        if (!hayEspacio()) {
+            System.out.println("\nNo hay espacio para mas inscripciones (capacidad maxima: "
+                    + MAX_INSCRIPCIONES + ").");
+            return;
+        }
 
+        System.out.println("\n--- Nueva Cotizacion e Inscripcion ---");
+        String nombre   = registrarNombreAlumno();
+        int edad        = registrarEdadAlumno();
+        int fam         = capturarFamilia();
+        int curso       = capturarCurso(fam);
+        int h           = capturarHorario();
+        int s           = capturarSede();
+        boolean nuevo   = capturarTramite();
+        boolean renta   = capturarRenta(fam);
+        boolean hermano = capturarDescuentoHermano();
+        boolean trim    = capturarPagoTrimestral();
+
+        double base  = calcularMensualidadBase(curso, h, s, renta);
+        double pct   = calcularPorcentajeDescuento(hermano, trim);
+        double mensF = calcularMensualidadFinal(base, pct);
+        double total = calcularTotal(mensF, trim, nuevo);
+
+        int pos = guardarInscripcionEnMemoria(
+                nombre, edad, curso, h, s, nuevo, renta, hermano, trim, total);
+
+        // Si estaba desordenado por folio al agregar al final, revalidamos el estado
+        if (pos > 0 && regFolio[pos] < regFolio[pos - 1]) {
+            ordenadoPorFolio = false;
+        }
+
+        mostrarComprobante(pos);
+
+        // Persistencia automática en disco
+        try {
+            guardarArchivoInscripciones(ARCHIVO_INSCRIPCIONES);
+            System.out.println(">> Inscripcion guardada correctamente en '" + ARCHIVO_INSCRIPCIONES + "'.");
+        } catch (IOException e) {
+            System.out.println("Aviso: se registro en memoria, pero no se pudo guardar en archivo: "
+                    + e.getMessage());
+        }
+    }
+
+    // OPCIÓN 4: Comparar presupuestos por horario y sede usando una MATRIZ 2D (5x3)
+    static void compararPresupuestos() {
+        System.out.println("\n--- Comparador de Presupuestos por Horario y Sede ---");
+        for (int f = 0; f < nombreFamilia.length; f++) {
+            mostrarFamilia(f);
+        }
+        int curso = leerOpcion("\nElija la especialidad a comparar", 1, nombreCurso.length) - 1;
+
+        // Construcción de la matriz 2D: filas = 5 horarios, columnas = 3 sedes
+        double[][] matrizTarifas = new double[nombreHorario.length][nombreSede.length];
+        double minTarifa = Double.MAX_VALUE;
+        double maxTarifa = Double.MIN_VALUE;
+        int minH = 0, minS = 0, maxH = 0, maxS = 0;
+
+        for (int h = 0; h < nombreHorario.length; h++) {
+            for (int s = 0; s < nombreSede.length; s++) {
+                matrizTarifas[h][s] = calcularMensualidadBase(curso, h, s, false);
+                if (matrizTarifas[h][s] < minTarifa) {
+                    minTarifa = matrizTarifas[h][s];
+                    minH = h;
+                    minS = s;
+                }
+                if (matrizTarifas[h][s] > maxTarifa) {
+                    maxTarifa = matrizTarifas[h][s];
+                    maxH = h;
+                    maxS = s;
+                }
+            }
+        }
+
+        // Impresión de la matriz comparativa (mensualidad base sin renta ni descuentos)
+        System.out.println("\nCurso seleccionado: " + nombreCurso[curso]
+                + String.format(" (Precio base: $%.2f /mes)", precioCurso[curso]));
+        System.out.println("(Mensualidad estimada sin renta de instrumento ni descuentos)");
+        System.out.println("-------------------------------------------------------------------------------");
+        System.out.printf("%-40s | %-11s | %-11s | %-11s%n",
+                "Horario", nombreSede[0], nombreSede[1], nombreSede[2]);
+        System.out.println("-------------------------------------------------------------------------------");
+        for (int h = 0; h < matrizTarifas.length; h++) {
+            System.out.printf("%-40s | $%9.2f | $%9.2f | $%9.2f%n",
+                    nombreHorario[h],
+                    matrizTarifas[h][0],
+                    matrizTarifas[h][1],
+                    matrizTarifas[h][2]);
+        }
+        System.out.println("-------------------------------------------------------------------------------");
+        System.out.printf("Opcion mas economica: $%.2f/mes (%s, %s)%n",
+                minTarifa, nombreHorario[minH], nombreSede[minS]);
+        System.out.printf("Opcion mas alta:      $%.2f/mes (%s, %s)%n",
+                maxTarifa, nombreHorario[maxH], nombreSede[maxS]);
+    }
+
+    // OPCIÓN 5: Búsqueda de información (por nombre o por número de folio)
+    static void menuBusqueda() {
+        if (totalInscripciones == 0) {
+            System.out.println("\nAun no hay inscripciones registradas.");
+            return;
+        }
+        System.out.println("\n--- Busqueda de Inscripciones ---");
+        System.out.println("1. Buscar por nombre del alumno");
+        System.out.println("2. Buscar por numero de folio");
+        int op = leerOpcion("Opcion", 1, 2);
+
+        if (op == 1) {
+            String nombre = leerNombre("Nombre completo a buscar:");
+            int pos = buscarPorNombre(nombre, 0);
+            if (pos == -1) {
+                System.out.println("No se encontro ningun alumno con el nombre '" + nombre + "'.");
+            } else {
+                int coincidencias = 0;
+                while (pos != -1) {
+                    mostrarComprobante(pos);
+                    coincidencias++;
+                    pos = buscarPorNombre(nombre, pos + 1);
+                }
+                System.out.println("Total de coincidencias encontradas: " + coincidencias);
+            }
+        } else {
+            int maxFolio = Math.max(1000 + MAX_INSCRIPCIONES, siguienteFolio);
+            int folio = leerOpcion("Folio a buscar", 1001, maxFolio);
+            int pos = buscarPorFolio(folio);
+            if (pos == -1) {
+                System.out.println("No existe una inscripcion con el folio " + folio + ".");
+            } else {
+                mostrarComprobante(pos);
+            }
+        }
+    }
+
+    // OPCIÓN 6: Listar y ordenar inscripciones registradas (arreglos paralelos sincronizados)
+    static void menuListarYOrdenar() {
+        if (totalInscripciones == 0) {
+            System.out.println("\nAun no hay inscripciones registradas.");
+            return;
+        }
+        System.out.println("\n--- Listado y Ordenamiento de Inscripciones ---");
+        System.out.println("1. Mostrar listado actual");
+        System.out.println("2. Ordenar por folio (menor a mayor - Burbuja)");
+        System.out.println("3. Ordenar por nombre del alumno (A-Z - Seleccion)");
+        System.out.println("4. Ordenar por total a pagar (menor a mayor - Burbuja)");
+        int op = leerOpcion("Elija una opcion", 1, 4);
+
+        switch (op) {
+            case 2:
+                ordenarPorFolioBurbuja();
+                System.out.println(">> Inscripciones ordenadas por numero de folio.");
+                break;
+            case 3:
+                ordenarPorNombreSeleccion();
+                System.out.println(">> Inscripciones ordenadas alfabeticamente por nombre.");
+                break;
+            case 4:
+                ordenarPorTotalBurbuja();
+                System.out.println(">> Inscripciones ordenadas por total a pagar.");
+                break;
+            default:
+                break;
+        }
+
+        mostrarTablaInscripciones();
+    }
+
+    static void mostrarTablaInscripciones() {
+        System.out.println("\n---------------------------------------------------------------------------------------");
+        System.out.printf("%-6s | %-22s | %-4s | %-26s | %-13s | %-10s%n",
+                "Folio", "Alumno", "Edad", "Curso", "Sede", "Total");
+        System.out.println("---------------------------------------------------------------------------------------");
+        for (int i = 0; i < totalInscripciones; i++) {
+            String cursoCorto = nombreCurso[regCurso[i]];
+            if (cursoCorto.length() > 26) {
+                cursoCorto = cursoCorto.substring(0, 23) + "...";
+            }
+            String alumnoCorto = regAlumno[i];
+            if (alumnoCorto.length() > 22) {
+                alumnoCorto = alumnoCorto.substring(0, 19) + "...";
+            }
+            System.out.printf("%-6d | %-22s | %-4d | %-26s | %-13s | $%9.2f%n",
+                    regFolio[i], alumnoCorto, regEdad[i], cursoCorto, nombreSede[regSede[i]], regTotal[i]);
+        }
+        System.out.println("---------------------------------------------------------------------------------------");
+    }
+
+    static int obtenerIndiceMayorTotal() {
+        int idxMax = 0;
+        for (int i = 1; i < totalInscripciones; i++) {
+            if (regTotal[i] > regTotal[idxMax]) {
+                idxMax = i;
+            }
+        }
+        return idxMax;
+    }
+
+    static int obtenerIndiceMenorTotal() {
+        int idxMin = 0;
+        for (int i = 1; i < totalInscripciones; i++) {
+            if (regTotal[i] < regTotal[idxMin]) {
+                idxMin = i;
+            }
+        }
+        return idxMin;
+    }
+
+    // OPCIÓN 7: Reporte general con recursividad y exportación a archivo de texto
+    static void mostrarReporte() {
+        System.out.println("\n================== REPORTE GENERAL ==================");
+        System.out.println("Inscripciones registradas: " + totalInscripciones + " / " + MAX_INSCRIPCIONES);
+        System.out.println("\nConteo por sede:");
+        for (int s = 0; s < nombreSede.length; s++) {
+            System.out.println("  - " + nombreSede[s] + ": " + contarPorSede(s, 0) + " inscripcion(es)");
+        }
+        double totalRecaudado = sumarTotales(0);
+        System.out.printf("%nTotal recaudado: $%,.2f%n", totalRecaudado);
+
+        if (totalInscripciones > 0) {
+            double promedio = totalRecaudado / totalInscripciones;
+            int idxMax = obtenerIndiceMayorTotal();
+            int idxMin = obtenerIndiceMenorTotal();
+            System.out.printf("Promedio por inscripcion: $%,.2f%n", promedio);
+            System.out.printf("Mayor inscripcion: $%,.2f (Folio %d - %s)%n",
+                    regTotal[idxMax], regFolio[idxMax], regAlumno[idxMax]);
+            System.out.printf("Menor inscripcion: $%,.2f (Folio %d - %s)%n",
+                    regTotal[idxMin], regFolio[idxMin], regAlumno[idxMin]);
+        }
+        System.out.println("=====================================================");
+
+        if (leerSiNo("Desea exportar este reporte a '" + ARCHIVO_REPORTE + "'?")) {
+            try {
+                exportarReporteArchivo(ARCHIVO_REPORTE);
+                System.out.println(">> Reporte exportado exitosamente en '" + ARCHIVO_REPORTE + "'.");
+            } catch (IOException e) {
+                System.out.println("Error al exportar el reporte: " + e.getMessage());
+            }
+        }
+    }
+
+    // =========================================================================
+    // 10. PROGRAMA PRINCIPAL
+    // =========================================================================
+    public static void main(String[] args) {
+        // Los archivos .txt se guardan en la carpeta desde donde se ejecuta el programa
+        System.out.println(">> Carpeta de datos: " + System.getProperty("user.dir"));
+
+        // Al iniciar, intenta recuperar las inscripciones guardadas en disco
+        try {
+            totalInscripciones = cargarArchivoInscripciones(ARCHIVO_INSCRIPCIONES);
+            if (totalInscripciones > 0) {
+                System.out.println(">> Se recuperaron " + totalInscripciones
+                        + " inscripcion(es) desde '" + ARCHIVO_INSCRIPCIONES + "'.");
+            }
+        } catch (FileNotFoundException e) {
+            System.out.println(">> Iniciando sin archivo previo de inscripciones.");
+        } catch (IOException e) {
+            System.out.println("Aviso: no se pudo leer el archivo previo (" + e.getMessage() + ").");
+        }
+
+        int opcion;
+        do {
+            mostrarMenu();
+            opcion = leerOpcion("Elija una opcion", 1, 8);
+            switch (opcion) {
+                case 1:
+                    menuCatalogo();
+                    break;
+                case 2:
+                    verHorariosYSedes();
+                    break;
+                case 3:
+                    cotizarInscripcion();
+                    break;
+                case 4:
+                    compararPresupuestos();
+                    break;
+                case 5:
+                    menuBusqueda();
+                    break;
+                case 6:
+                    menuListarYOrdenar();
+                    break;
+                case 7:
+                    mostrarReporte();
+                    break;
+                case 8:
+                    try {
+                        guardarArchivoInscripciones(ARCHIVO_INSCRIPCIONES);
+                    } catch (IOException e) {
+                        System.out.println("Aviso: no se pudieron guardar los cambios al salir.");
+                    }
+                    System.out.println("\nGracias por visitar la Academia de Musica Casa del Acorde. Hasta pronto!");
+                    break;
+                default:
+                    System.out.println("Opcion no valida.");
+                    break;
+            }
+        } while (opcion != 8);
+    }
 }
